@@ -1,0 +1,5 @@
+kind: wasmer.io/App.v0
+name: E-Library-AI_DelRio
+owner: shiodr
+package: wasmer/hello@^0.1.3
+app_id: da_KE4I8tXUal9o
