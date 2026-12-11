@@ -11,7 +11,7 @@ flowchart LR
     API -->|SQLAlchemy and pg8000| DB[(PostgreSQL)]
     Migrations[Alembic migrations] --> DB
     API --> Agent[Catalog assistant: real PostgreSQL retrieval]
-    Agent -. when configured: server key only .-> OpenAI[OpenAI Responses API]
+    Agent -. Gemini preferred; OpenAI fallback .-> Provider[Server-side AI provider]
 ```
 
 ## Boundaries and important files
@@ -91,12 +91,13 @@ Light/dark themes use shared CSS variables. The shared catalog contains 200 acti
 programming books, including 60 Rust titles, with server search/filtering and bounded
 pagination. Administrator additions, edits, archives, and restores appear after refresh.
 
-My Library displays private tracking history and the current allowance. Favorites
-supports registered-account saves and removal. Free-book details expose an explicitly
-labeled tracking demonstration; actual book-file delivery is not implemented. The
-assistant displays real catalog results, contextual follow-ups, and clickable book cards.
-OpenAI generation remains blocked while its server-side key is unset; the interface
-identifies catalog-only retrieval honestly.
+My Library displays private download history and the current allowance. Favorites
+supports registered-account saves and removal. Free-book details provide authorized
+online reading and, for packaged titles, authenticated PDF delivery. The assistant
+displays real catalog results, contextual follow-ups, and clickable book cards. Gemini
+is preferred when its server-side key is configured; otherwise OpenAI can be used. The
+interface identifies catalog-only retrieval honestly. Live Gemini success remains
+unverified; see the [current phase audit](phase1-phase2-audit.md).
 
 `services/library.py` derives ownership from verified
 sessions and serializes writes using PostgreSQL session/account row locks. Every device

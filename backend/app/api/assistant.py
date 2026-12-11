@@ -15,9 +15,8 @@ Database = Annotated[Session, Depends(get_db)]
 @router.get("/status")
 def status(request: Request, db: Database):
     require_session(request, db)
-    settings = get_settings()
-    configured = bool(settings.openai_api_key and settings.openai_api_key.get_secret_value().strip())
-    return {"generation_available": configured, "provider": "openai", "model": settings.openai_model if configured else None}
+    provider, model = get_settings().ai_provider
+    return {"generation_available": provider is not None, "provider": provider or "gemini", "model": model}
 
 
 @router.post("/chat", response_model=ChatOutput)

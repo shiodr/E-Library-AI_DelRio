@@ -21,7 +21,7 @@ export function Dashboard() {
   }
   return <>
     {location.state?.notice && <div className="success-notice" role="status">{location.state.notice}</div>}
-    <div className="page-heading"><div><span className="eyebrow">YOUR DAILY DOSE OF DISCOVERY</span><h1>Hello, {name}<span className="heading-dot">.</span></h1><p>A good day to find your next great read.</p></div><span className="phase-badge"><span className="status-dot" />Phase 1 · Open collection</span></div>
+    <div className="page-heading"><div><span className="eyebrow">YOUR DAILY DOSE OF DISCOVERY</span><h1>Hello, {name}<span className="heading-dot">.</span></h1><p>A good day to find your next great read.</p></div></div>
     <form className="search-bar" role="search" onSubmit={findBooks}><Search size={21} /><input aria-label="Search the library" placeholder="Search by title, author, or a little curiosity…" value={search} onChange={event => setSearch(event.target.value)} maxLength={150} /><button className="button primary small" type="submit">Search <ArrowRight size={16} /></button></form>
     <section className="discovery-hero"><div><span className="hero-tag">BUILD YOUR NEXT CHAPTER</span><h2>A little curiosity.<br />Better software.</h2><p>Start with Rust. Explore another language.<br />Find your next programming book.</p><Link to="/app/explore" className="button light">Explore the collection <ArrowRight size={18} /></Link></div>
       <div className="discovery-art" aria-hidden="true"><span className="hero-orbit" />{data?.items.slice(0, 2).map((book, index) => <div key={book.id} className={`hero-book hero-book-${index}`}><Cover book={book} /></div>)}{!data && <BookOpen size={125} strokeWidth={0.7} />}</div>

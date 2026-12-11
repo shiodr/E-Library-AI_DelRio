@@ -22,6 +22,7 @@ Authoritative generated schemas: `/openapi.json`; interactive documentation: `/d
 | `GET /books/{uuid}` | Public | Book metadata, license, source; missing book 404 |
 | `GET /categories` | Public | Categories and database counts |
 | `GET /favorites` | Registered user | Paginated own saved favorites |
+| `GET /favorites/{book_id}/status` | Registered user | Whether the requested book is in their favorites |
 | `POST /favorites` | Registered user | Body `{book_id}`; 201 new, 200 existing |
 | `DELETE /favorites/{book_id}` | Registered user | Idempotent removal of own favorite; 204 |
 | `GET /downloads` | Valid user/guest session | Own paginated history and allowance |
@@ -93,9 +94,10 @@ Exhausted allowance returns 403. New sessions do not reset registered-account hi
 New download requests for paid listings return 403 without consuming allowance.
 Guests receive 403 for favorites. Owner IDs/extra action fields are rejected with 422.
 
-Tracking records an approved request; file bytes are not hosted or delivered by this
-endpoint. The shared frontend exposes explicitly labeled tracking controls and private
-history. Favorites uses the same existing registered-account service.
+`POST /downloads` records an authorized library request and returns the allowance; it
+does not stream bytes. `POST /downloads/{book_id}/file` validates access and allowance
+before delivering an allowlisted packaged PDF. Private history and favorites remain
+account/session-owned.
 
 ## Assistant and administration
 
@@ -104,8 +106,9 @@ Chat accepts `{"message":"Find Rust books."}` and an optional owner-bound
 `books`, `mode`, `generation_available`, and nullable `model`. Modes are `llm`,
 `catalog_only`, or `provider_error`; the latter two explicitly disclose retrieval
 without successful generation. Shared per-owner/global limits return 429 with a retry
-header. Another owner's conversation returns 404. No live provider call is claimed
-while generation remains blocked.
+header. Another owner's conversation returns 404. Gemini is the preferred configured
+provider, with OpenAI supported as fallback. Mocked provider tests do not establish live
+provider success; see the [current phase audit](phase1-phase2-audit.md).
 
 All administrator endpoints reload the current account role from PostgreSQL. Readers
 and guests receive 403; missing/expired/revoked sessions receive 401. Administrator

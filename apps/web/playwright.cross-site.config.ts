@@ -28,7 +28,7 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       DATABASE_URL: database,
-      DB_SSL: 'false', APP_ENV: 'test', OPENAI_API_KEY: '',
+      DB_SSL: 'false', APP_ENV: 'test', GEMINI_API_KEY: '', OPENAI_API_KEY: '',
       SESSION_TOKEN_SECRET: 'cross-site-test-only-secret-never-use-in-production',
       SESSION_COOKIE_SECURE: 'true', SESSION_COOKIE_SAMESITE: 'none',
       CORS_ORIGINS: '["https://elibrary-ai.wasmer.app"]',

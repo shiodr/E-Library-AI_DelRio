@@ -4,6 +4,10 @@ Prepared: November 21, 2026 (Asia/Manila).
 Course: IPT102 — Integrative Programming and Emerging Technologies 2.
 Presenter: shio del rio.
 
+Historical preparation guide. The five-slide deck is in `docs/showcase/`; pending
+items and provider status in this November 21 outline were superseded by the
+[December 5 phase audit](phase1-phase2-audit.md). Use that audit for current claims.
+
 **Required length: exactly 5 slides, or 5 presentation pages.**
 This outline follows Section V of the supplied official examination document for
 the November 21 Development Progress Presentation. The live demonstration is also

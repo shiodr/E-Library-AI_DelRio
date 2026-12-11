@@ -81,6 +81,6 @@ function LandingContent() {
       </section>
       <section className="landing-cta"><span className="eyebrow">MAKE SPACE FOR SOMETHING NEW</span><h2>Every great idea starts<br />with a little curiosity.</h2><Link to="/register" className="button primary">Start your next chapter <ArrowRight size={18} /></Link></section>
     </main>
-    <footer className="landing-footer"><Brand /><span>Made for learning. Built with curiosity.</span><span>Created by shio del rio · IPT102 · Phase 1 · 2026</span></footer>
+    <footer className="landing-footer"><Brand /><span>Made for learning. Built with curiosity.</span><span>Created by shio del rio</span></footer>
   </div>
 }

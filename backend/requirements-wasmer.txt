@@ -14,3 +14,4 @@ argon2-cffi==25.1.0
 argon2-cffi-bindings==25.1.0+wasix.2
 cffi==2.1.0+wasix.3
 pg8000==1.31.6
+certifi==2026.6.17+wasix.3

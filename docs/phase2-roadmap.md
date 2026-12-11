@@ -1,44 +1,51 @@
-# Phase 2 roadmap
+# Phase 1–3 completion roadmap
 
-Target: November 21, 2026. Final integration/presentation: December 5, 2026.
+Updated December 5, 2026 (Asia/Manila). The official rubric comparison is in the
+[phase audit](phase1-phase2-audit.md); this file tracks what remains after the latest
+local verification.
 
-The official exam document was supplied November 20. Section V requires working modules,
-an initial catalog-connected assistant, initial tracking, and an exact five-slide
-presentation. This development roadmap also includes final Phase 3 work; it must not
-be mistaken for the Phase 2 checklist. See the [official rubric audit](phase1-phase2-audit.md)
-for phase-specific implementation and submission evidence.
+## Implemented and locally verified
 
-1. **Finish hardware verification.** The toolchain, debug APK, deployed HTTPS API,
-   managed PostgreSQL, browser cookies, and actual emulator shared-account flow are
-   verified. Physical-phone and other browser/device configurations remain manual checks.
-2. **Maintain the programming catalog.** The 200-title Rust-focused catalog is implemented:
-   60 Rust books, 34 free online editions, and 166 paid publisher listings. Keep source/access
-   reviews current and preserve stable IDs/history during updates. See [all titles](programming-catalog.md).
-3. **Extend shared library actions when required.** Favorites and My Library tracking
-   history now work in both clients through the existing authorized API. Preserve their
-   ownership and synchronization tests. Define another kind of library membership only
-   if product requirements need it.
-4. **Connect file delivery for final Phase 3.** Backend request tracking, owner-row locks, five/ten-book
-   quotas, duplicates, and concurrent denial cases are implemented. Add verified licensed
-   file storage/streaming and delivery handling before offering actual file downloads.
-   The current frontend action is explicitly a tracking demonstration.
-5. **Verify generation and extend the assistant.** The shared assistant now has real
-   catalog retrieval, private contextual conversations, two read-only tools, and a bounded
-   OpenAI Responses integration. Live AI-led tool execution is not verified; demonstrate
-   the initial assistant honestly for Phase 2. This is not an official Phase 1 blocker.
-   Final Phase 3 requires comparison/recommendation, confirmation-based My Library saving,
-   and at least two connected tool calls. Write tools must reuse authorized library
-   services and explicit one-use confirmation. See
-   [AI architecture](ai-architecture.md) for implemented and future capabilities.
-6. **Harden and present.** Add deployment rate limits/monitoring, accessible device checks,
-   recovery requirements if in scope, API failure exercises, and performance checks for
-   the expanded catalog. Native icon/splash branding is implemented; complete signed
-   release handling without committing keystores.
-7. **Prepare the Phase 2 submission.** Produce exactly five slides covering Development
-   Progress, Android, Web, Backend/AI, and Testing/Final Plan. Include the updated APK,
-   working website, reviewed GitHub source/docs, and live module demonstration.
+- Shared React/Capacitor clients, FastAPI API, PostgreSQL schema and migrations.
+- Guest and registered authentication, private favorites/library, and five/ten-book
+  server quotas.
+- 200-title programming catalog, search, filters, book details, price metadata, admin
+  management, and author-submission review.
+- Assistant retrieval from live database records, Gemini/OpenAI provider code,
+  `search_books` and `get_book_details`, and confirmation-based My Library saving.
+- Delivery and reader support for one packaged licensed PDF, plus in-app access to
+  free online editions when source framing is allowed.
+- Frontend/backend unit tests, desktop/mobile browser tests, cross-site cookie tests,
+  web build, Android Gradle build, Ruff, and dependency consistency checks.
+- Five-slide Phase 1, Phase 2, and Phase 3 decks and the final technical PDF exist in
+  `docs/showcase/`.
 
-No paid provider request is assumed. The current configurable default is `gpt-5-mini`;
-the owner chose to leave generation blocked for now. Add backend-only credentials when
-ready, then verify actual `mode: "llm"` responses on both clients. Deliver each further
-item as a tested end-to-end slice shared by web and Android.
+## Remaining before calling the whole system complete
+
+1. **Publish the current backend and frontend.** The last production inspection found that the
+   backend response did not include `Secure` and `Partitioned`. Local Wasmer config now
+   sets HTTPS secure `SameSite=None`, and the public frontend still serves older assets.
+   Local cross-site browser tests pass. Redeploy both apps, then repeat web login/guest
+   navigation through My Library, Favorites, and the assistant, including refresh.
+2. **Verify Gemini on the deployed backend.** Check configured provider status, make a
+   single deliberate request, and confirm an `llm` result with real catalog records and
+   both tool steps. Automated provider tests are mocked and do not prove this live flow.
+3. **Install the current APK on the Samsung A55** and recheck sign-in persistence, reader,
+   PDF save, shared favorites/history, guest limits, and app navigation. The current APK
+   has not been installed on the phone during this audit.
+4. **Run Docker acceptance.** Docker is unavailable in the current environment.
+5. **Review the slide/PDF contents and retain school evidence.** The files are present and
+   have expected slide/page structure, but their submission and presentation are not proven.
+6. **Recheck external catalog licenses and publisher prices** before the next public release.
+
+## Deployment order
+
+1. Deploy the backend package with its server-side environment variables; do not put
+   credentials in frontend `VITE_*` values.
+2. Verify `/health`, CORS, authentication cookies, and database connectivity.
+3. If the frontend source changed, build and deploy the Wasmer static frontend.
+4. Rebuild/sync the Capacitor APK after frontend changes and test it on the target phone.
+
+Use [Wasmer deployment instructions](deployment.md), [AI architecture](ai-architecture.md),
+and the [Phase 3 handoff](phase3-showcase.md). Never call a mocked provider test a live
+AI demonstration, and never claim APK hardware acceptance from a Gradle build alone.

@@ -106,15 +106,13 @@ version and distribution URL stayed unchanged. No global Gradle was installed.
 Only normal debug signing was used; no release signing configuration or key was added
 to the repository. APKs, local SDK settings, and signing stores remain ignored.
 
-The expanded Phase 1 APK includes the shared catalog assistant, My Library tracking
-history, favorites, and explicit tracking-demonstration controls. Six checkpoints passed
-in the installed API 36 ARM64 WebView against the production backend: shared website
-identity, synchronized history/favorites, administrator catalog changes, assistant retrieval
-and retry, original-session restoration after force-stop, and Web Storage/Back behavior.
-Keyboard and safe-area screenshots were inspected. OpenAI generation remains blocked by
-owner choice; both assistant replies used real catalog retrieval with `catalog_only`.
-Twenty-two frontend unit tests and twelve desktop/mobile browser tests also passed.
-Detailed evidence and earlier dated results are recorded in [testing](testing.md).
+The current source includes the shared catalog assistant, private My Library history,
+favorites, the in-app reader, and authorized PDF delivery. Earlier API 36 emulator
+checkpoints verified shared account state, assistant retrieval/retry, session restoration,
+Back behavior, and Web Storage. The current reader/APK build was not reinstalled on the
+physical Samsung A55 during the December 5 audit. Gemini/OpenAI integration is server-side;
+live Gemini success remains unverified. Current local test results are in the
+[phase audit](phase1-phase2-audit.md); earlier device evidence remains historical.
 
 The preceding persistent-login APK passed seven focused native checks, including
 full force-stop/relaunch with the same account and original token, offline retry,

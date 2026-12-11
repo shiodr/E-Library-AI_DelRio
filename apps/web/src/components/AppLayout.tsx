@@ -53,7 +53,6 @@ export function AppLayout() {
         </NavLink>}</nav>
       <div className="sidebar-bottom">
         <div className="reading-note"><span className="note-dot" /><p>A little reading.<br />A little more possibility.</p></div>
-        <div className="sidebar-version"><span>IPT102 · Phase 1</span><span>v0.1</span></div>
       </div>
     </aside>
     <div className="app-main">

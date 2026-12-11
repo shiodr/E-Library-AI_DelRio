@@ -10,7 +10,7 @@ import './assistant.css'
 
 interface AssistantStatus {
   generation_available: boolean
-  provider: 'openai'
+  provider: 'gemini' | 'openai'
   model: string | null
 }
 
@@ -109,7 +109,11 @@ export function Assistant() {
       const result = await post<ChatResponse>('/assistant/chat', { message: question, conversation_id: conversationId })
       if (!mounted.current) return
       setConversationId(result.conversation_id)
-      setStatus({ generation_available: result.mode !== 'catalog_only' && Boolean(result.model), model: result.model, provider: 'openai' })
+      setStatus({
+        generation_available: result.mode !== 'catalog_only' && Boolean(result.model),
+        model: result.model,
+        provider: status?.provider ?? 'gemini',
+      })
       setStatusError('')
       const answer: Message = {
         id: ++nextId.current, role: 'assistant', text: result.answer, books: result.books, mode: result.mode,

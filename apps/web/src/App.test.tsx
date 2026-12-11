@@ -41,6 +41,28 @@ describe('Phase 1 interfaces', () => {
     expect(screen.queryByRole('button', { name: /download/i })).not.toBeInTheDocument()
   })
 
+  it('toggles a book between save and remove favorites', async () => {
+    const book = { id: 'rust-book', title: 'The Rust Programming Language', author: 'Steve Klabnik', category: 'Rust', description: 'A book about Rust.', cover_url: null, source_url: 'https://doc.rust-lang.org/book/', license_type: 'Open source.', access_type: 'free_to_read' }
+    let isFavorite = false
+    handler = (url, options) => {
+      if (url.endsWith('/auth/me')) return json(member)
+      if (url.endsWith(`/books/${book.id}`)) return json(book)
+      if (url.endsWith(`/favorites/${book.id}/status`)) return json({ is_favorite: isFavorite })
+      if (url.endsWith('/favorites') && options?.method === 'POST') { isFavorite = true; return json({}) }
+      if (url.endsWith(`/favorites/${book.id}`) && options?.method === 'DELETE') { isFavorite = false; return new Response(null, { status: 204 }) }
+      return json(catalog)
+    }
+    const user = userEvent.setup()
+    open(`/app/books/${book.id}`)
+    const save = await screen.findByRole('button', { name: 'Save to favorites' })
+    await user.click(save)
+    const remove = await screen.findByRole('button', { name: 'Remove from favorites' })
+    expect(remove).toHaveAttribute('aria-pressed', 'true')
+    await user.click(remove)
+    expect(await screen.findByRole('button', { name: 'Save to favorites' })).toHaveAttribute('aria-pressed', 'false')
+    expect(vi.mocked(fetch).mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(true)
+  })
+
   it('validates registration fields before calling registration API', async () => {
     const user = userEvent.setup()
     open('/register')
@@ -448,5 +470,33 @@ describe('Phase 1 interfaces', () => {
     expect(await screen.findByText('Catalog retrieval · AI generation temporarily unavailable')).toBeInTheDocument()
     expect(screen.getByText('AI configured')).toBeInTheDocument()
     expect(screen.queryByText('Catalog retrieval is available. AI generation is not configured.')).not.toBeInTheDocument()
+  })
+
+  it('opens a free online edition in-app without consuming a download slot', async () => {
+    const freeBook = {
+      id: 'free-rust', title: 'The Rust Programming Language', author: 'Rust Project', category: 'Rust',
+      description: 'Official introduction to Rust ownership, lifetimes, and systems programming.', cover_url: null,
+      source_url: 'https://doc.rust-lang.org/book/', license_type: 'Open online edition', access_type: 'free_to_read',
+      download_filename: null,
+    }
+    let downloads: { id: string; book: typeof freeBook; downloaded_at: string }[] = []
+    handler = (url, options) => {
+      if (url.endsWith('/auth/me')) return json(guest)
+      if (url.endsWith('/books/free-rust')) return json(freeBook)
+      if (url.endsWith('/downloads') && options?.method === 'POST') {
+        downloads = [{ id: 'dl-1', book: freeBook, downloaded_at: '2026-12-04T00:00:00Z' }]
+        return json({ id: 'dl-1', book: freeBook, downloaded_at: '2026-12-04T00:00:00Z', already_downloaded: false, allowance: { limit: 5, used: 1, remaining: 4 } }, 201)
+      }
+      if (url.includes('/downloads?')) return json({ items: downloads, total: downloads.length, limit: 12, offset: 0, allowance: { limit: 5, used: downloads.length, remaining: 5 - downloads.length } })
+      return json(catalog)
+    }
+    const user = userEvent.setup()
+    open('/app/books/free-rust')
+    await user.click(await screen.findByRole('button', { name: 'Read online in app' }))
+    expect(await screen.findByText('AUTHORIZED ONLINE EDITION')).toBeInTheDocument()
+    expect(screen.getByTitle('The Rust Programming Language online reader')).toHaveAttribute('src', freeBook.source_url)
+    expect(screen.getByText('Official introduction to Rust ownership, lifetimes, and systems programming.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Open full online edition/ })).toHaveAttribute('href', freeBook.source_url)
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining('/downloads'), expect.objectContaining({ method: 'POST' }))
   })
 })

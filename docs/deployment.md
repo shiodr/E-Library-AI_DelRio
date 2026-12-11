@@ -53,6 +53,7 @@ SESSION_TOKEN_SECRET=YOUR_RANDOM_GENERATED_VALUE
 SESSION_COOKIE_SECURE=true
 SESSION_COOKIE_SAMESITE=none
 CORS_ORIGINS='["https://elibrary-ai.wasmer.app","https://localhost","capacitor://localhost"]'
+GEMINI_MODEL=gemini-3.8-flash
 ```
 
 Keep the outer single quotes around `CORS_ORIGINS` in dotenv files. Wasmer's
@@ -86,6 +87,11 @@ See [CHIPS browser support and behavior](https://privacysandbox.google.com/cooki
 Older browsers without partitioned-cookie support still require a same-site custom
 domain or same-origin API proxy. Android bearer sessions do not rely on browser cookies. Add the
 API's own exact HTTPS origin to CORS if using authenticated mutations through `/docs`.
+
+If using Gemini, store `GEMINI_API_KEY` as a Wasmer app secret or in the ignored local
+production environment file. If the key is already stored in Wasmer, omit the key from
+the `--env-file` rather than setting it blank. `GEMINI_MODEL` defaults to
+`gemini-3.8-flash`. OpenAI remains an optional backend fallback.
 
 ## 2. Build locally for WASIX
 
@@ -205,8 +211,9 @@ belong in this public URL or any other frontend variable.
 Rebuild the WASIX package after backend source changes. Test schema changes on a
 separate `_test` database and back up production before migrations. Keep secure cookies
 and restricted origins enabled; add deployment rate limits/monitoring before an
-unrestricted public rollout. Tracking/quota endpoints are implemented; file streaming
-and the frontend's future library buttons remain separate work.
+unrestricted public rollout. Download tracking and quota enforcement are implemented.
+Authenticated file delivery currently serves only the allowlisted, packaged Eloquent
+JavaScript PDF; add other files only after verifying their distribution rights.
 
 The Dockerfile targets a conventional Python container host. This Wasmer workflow
 uses the WASIX manifest, not a native Docker container. Docker was unavailable locally;

@@ -1,12 +1,13 @@
 # Embedded catalog assistant architecture
 
-Updated November 4, 2026 (Asia/Manila).
+Updated December 5, 2026 (Asia/Manila).
 
 The shared React assistant is implemented at `/app/assistant` on the website and in the
 Capacitor Android application. Both clients use the same authenticated FastAPI routes and
-PostgreSQL catalog. The backend supports OpenAI-generated answers and explicitly labeled
-catalog retrieval. **No-key retrieval is not an operational LLM.** Live generation remains
-blocked/unverified until a backend key is configured and real requests pass.
+PostgreSQL catalog. The backend prefers Gemini when `GEMINI_API_KEY` is configured and
+supports OpenAI as a fallback. Without a provider key, it uses explicitly labeled catalog
+retrieval. **No-key retrieval is not an operational LLM.** Provider paths have mocked test
+coverage; live Gemini success has not been verified.
 
 ## Request path
 
@@ -18,7 +19,7 @@ flowchart TD
     Context --> Catalog[Retrieve active catalog records]
     Catalog --> Key{Provider key configured?}
     Key -->|No| Retrieval[Explicit catalog_only response]
-    Key -->|Yes| Provider[Bounded OpenAI Responses tool loop]
+    Key -->|Yes| Provider[Bounded Gemini or OpenAI tool loop]
     Provider --> Tools[Validated read-only catalog tools]
     Tools --> Provider
     Provider --> Validate[Validate structured answer and active book IDs]
@@ -60,8 +61,11 @@ database IDs alone do not establish the quality of every generated explanation.
 ## Provider and tools
 
 The implementation uses Python's standard-library HTTPS client, preserving the current WASIX
-dependency profile. The endpoint is fixed at `https://api.openai.com/v1/responses`. The configurable
-default model is `gpt-5-mini`. The integration follows the
+dependency profile. Endpoints are fixed in backend code. Gemini uses
+`https://generativelanguage.googleapis.com/v1/interactions`, with `gemini-3.8-flash` as the
+default and smaller fallback model names for transient 429/503 responses. If no Gemini key is
+set, a configured OpenAI key uses `https://api.openai.com/v1/responses` and defaults to
+`gpt-5-mini`. The OpenAI integration follows the
 [OpenAI Responses function-calling interface](https://developers.openai.com/api/docs/guides/function-calling)
 and [GPT-5 mini model documentation](https://developers.openai.com/api/docs/models/gpt-5-mini),
 checked November 4, 2026.
@@ -78,9 +82,9 @@ arguments again before SQL execution. The assistant cannot save books, consume t
 allowance, modify accounts, administer books, or claim file delivery. Favorites and tracking
 remain separate, explicitly authorized application actions.
 
-The loop permits at most four provider rounds and checks a 45-second budget before each round.
+Each provider loop permits at most four rounds and checks a 45-second budget before each round.
 Each HTTP timeout is at most 20 seconds or the remaining budget. Responses are capped at 1 MiB;
-each request asks for at most 1,200 output tokens. Tool calls/results are bounded. The structured
+output sizes and tool calls/results are bounded. The structured
 answer permits at most eight book IDs; malformed, unknown, or ineligible IDs reject the generated
 result. Eligibility is checked against active database rows before returning recommendation cards.
 Provider exception details, response bodies, keys, and headers are not logged or shown to users.
@@ -115,9 +119,11 @@ counter bounds aggregate usage even when new guest sessions exist. Retrieval and
 both consume request allowance; failures can count too. A denied request returns 429 and a retry
 header. Default limits are 20 requests per owner and 100 globally per window.
 
-Backend-only configuration:
+Backend-only configuration (Gemini takes precedence when both keys are set):
 
 ```dotenv
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.8-flash
 OPENAI_API_KEY=
 OPENAI_MODEL=gpt-5-mini
 ASSISTANT_REQUESTS_PER_HOUR=20
@@ -138,7 +144,8 @@ responsive UI is bundled into Android. Retrieval-only/provider-error notices rem
 the demonstration cannot be mistaken for functioning LLM generation.
 
 Backend tests exercise real PostgreSQL retrieval, archive visibility, owner isolation, follow-ups,
-validation, limits, and mocked provider paths. Mocked HTTP responses verify application control
-flow, not a live OpenAI deployment. Browser and installed-APK checks require separate evidence.
+validation, limits, and mocked Gemini/OpenAI provider paths. Mocked HTTP responses verify
+application control flow, not a live provider deployment. Browser and installed-APK checks require
+separate evidence.
 Current results and blockers are recorded in [testing](testing.md) and the
 [Phase 1 acceptance handoff](phase1-completion.md).

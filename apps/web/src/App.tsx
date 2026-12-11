@@ -6,6 +6,7 @@ import { AuthPage } from './pages/AuthPage'
 import { Dashboard } from './pages/Dashboard'
 import { Explore } from './pages/Explore'
 import { BookDetail } from './pages/BookDetail'
+import { BookReader } from './pages/BookReader'
 import { Assistant } from './pages/Assistant'
 import { Library } from './pages/Library'
 import { Admin } from './pages/Admin'
@@ -30,6 +31,7 @@ export default function App() {
       <Route index element={<Dashboard />} />
       <Route path="explore" element={<Explore />} />
       <Route path="books/:id" element={<BookDetail />} />
+      <Route path="books/:id/read" element={<BookReader />} />
       <Route path="library" element={<Library />} />
       <Route path="favorites" element={<Library favorites />} />
       <Route path="assistant" element={<Assistant />} />

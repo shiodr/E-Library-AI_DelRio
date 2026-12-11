@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     session_hours: int = Field(default=168, ge=1, le=720)
     guest_session_hours: int = Field(default=24, ge=1, le=168)
     session_token_secret: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = Field(default="gemini-3.8-flash", min_length=1, max_length=100)
     openai_api_key: SecretStr | None = None
     openai_model: str = Field(default="gpt-5-mini", min_length=1, max_length=100)
     assistant_requests_per_hour: int = Field(default=20, ge=1, le=100)
@@ -42,6 +44,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def check_configuration(self):
+        if self.gemini_api_key and not self.gemini_api_key.get_secret_value().strip():
+            self.gemini_api_key = None
         if self.openai_api_key and not self.openai_api_key.get_secret_value().strip():
             self.openai_api_key = None
         if not self.database_url and not all(
@@ -69,6 +73,14 @@ class Settings(BaseSettings):
         ):
             raise ValueError("Production CORS origins must use HTTPS or capacitor://.")
         return self
+
+    @property
+    def ai_provider(self) -> tuple[Literal["gemini", "openai"] | None, str | None]:
+        if self.gemini_api_key and self.gemini_api_key.get_secret_value().strip():
+            return "gemini", self.gemini_model
+        if self.openai_api_key and self.openai_api_key.get_secret_value().strip():
+            return "openai", self.openai_model
+        return None, None
 
     @property
     def sqlalchemy_url(self) -> str | URL:

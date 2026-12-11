@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 # Distribution is limited to reviewed, packaged files. Catalog URLs never become fetch targets.
 _FILES = {
     "https://eloquentjavascript.net/": "eloquent-javascript-4e.pdf",

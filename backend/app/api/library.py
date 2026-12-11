@@ -60,6 +60,13 @@ def add_favorite(data: BookAction, request: Request, response: Response, db: Dat
     return FavoriteOutput(id=favorite.id, book=book, created_at=favorite.created_at)
 
 
+@router.get("/favorites/{book_id}/status")
+def favorite_status(book_id: uuid.UUID, request: Request, db: Database):
+    user_id = require_registered(require_session(request, db))
+    exists = db.scalar(select(Favorite.id).where(Favorite.user_id == user_id, Favorite.book_id == book_id))
+    return {"is_favorite": exists is not None}
+
+
 @router.delete("/favorites/{book_id}", status_code=204)
 def delete_favorite(book_id: uuid.UUID, request: Request, db: Database):
     remove_favorite(db, require_session(request, db), book_id)

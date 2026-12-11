@@ -1,18 +1,20 @@
-# Phase 1 verification
+# Verification history
 
-Updated November 5, 2026 (Asia/Manila). Results below describe executed checks;
-physical Android device testing is distinguished from browser and emulator results.
+Updated December 5, 2026 (Asia/Manila). The current results are 38 frontend tests,
+100 backend tests, 23 browser tests, and 3 cross-site cookie tests passing. The current
+source/build results and remaining live checks are in the [Phase 1–3 audit](phase1-phase2-audit.md).
+The detailed records below are historical and retain their original dates.
 
 Official rubric alignment, November 20: see the [current audit](phase1-phase2-audit.md)
 for fresh results and phase-specific acceptance. Phase 1 requires planned AI architecture,
 not live generation. Historical "Phase 1 incomplete" labels below referred to an expanded
 internal implementation target and must not be read as the official foundation verdict.
 
-## Expanded Phase 1 implementation — November 4–5, 2026
+## Historical expanded Phase 1 implementation — November 4–5, 2026
 
 The [current handoff](phase1-completion.md) records implemented features, endpoints,
 migration/deployment commands, APK metadata, and the remaining acceptance blocker.
-Overall Phase 1 is **incomplete**: the owner chose to leave OpenAI generation blocked.
+At that historical point, the owner had left OpenAI generation blocked.
 Catalog retrieval was exercised against real PostgreSQL on both deployed clients;
 neither client returned `mode: "llm"`. No paid provider call was made.
 

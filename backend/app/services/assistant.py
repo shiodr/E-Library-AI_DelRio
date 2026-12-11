@@ -5,7 +5,9 @@ identified as retrieval, never as a generated LLM answer.
 """
 
 import json
+import logging
 import re
+import ssl
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -13,6 +15,7 @@ from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+import certifi
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy import case, func, or_, select
@@ -24,6 +27,8 @@ from app.models import Book, Session
 from app.models.entities import AssistantConversation, AssistantRateLimit
 from app.schemas.books import BookOutput
 from app.services.library import lock_session
+
+_PROVIDER_SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 
 class ChatInput(BaseModel):
@@ -298,14 +303,31 @@ def get_book_details(db: DBSession, book_id: uuid.UUID) -> Book | None:
     return db.scalar(select(Book).where(Book.id == book_id, Book.is_active.is_(True)))
 
 
-def _provider_request(payload: dict, timeout: float) -> dict:
-    settings = get_settings()
-    request = Request(
-        "https://api.openai.com/v1/responses", method="POST",
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {settings.openai_api_key.get_secret_value()}"},
-    )
-    with urlopen(request, timeout=timeout) as response:
+def _gemini_tools() -> list[dict]:
+    return [
+        {
+            "type": "function",
+            "name": tool["name"],
+            "description": tool["description"],
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    key: ({"type": "string"} if spec.get("type") == ["string", "null"] else spec)
+                    for key, spec in tool["parameters"]["properties"].items()
+                },
+                "required": [
+                    key for key in tool["parameters"]["required"]
+                    if tool["parameters"]["properties"][key].get("type") != ["string", "null"]
+                ],
+            },
+        }
+        for tool in _TOOLS
+    ]
+
+
+def _provider_request(url: str, headers: dict[str, str], payload: dict, timeout: float) -> dict:
+    request = Request(url, method="POST", data=json.dumps(payload).encode(), headers=headers)
+    with urlopen(request, timeout=timeout, context=_PROVIDER_SSL_CONTEXT) as response:
         raw = response.read(1_048_577)
     if len(raw) > 1_048_576:
         raise ValueError("Provider response exceeded the limit.")
@@ -315,15 +337,54 @@ def _provider_request(payload: dict, timeout: float) -> dict:
     return value
 
 
-def _generate(db: DBSession, message: str, history: list[dict], initial: list[Book]) -> tuple[str, list[Book], list[str]]:
+def _run_tool(
+    db: DBSession, name: object, arguments: dict, history: list[dict], known: dict[uuid.UUID, Book], tool_steps: list[str]
+) -> list[Book]:
+    if name == "search_books":
+        args = SearchArguments.model_validate(arguments)
+        found = retrieve_catalog(db, args.query, history, args.category, args.limit)
+    elif name == "get_book_details":
+        args = DetailsArguments.model_validate(arguments)
+        book = get_book_details(db, args.book_id)
+        found = [book] if book else []
+    else:
+        raise ValueError("Unsupported assistant tool.")
+    tool_steps.append(name)
+    known.update({book.id: book for book in found})
+    return found
+
+
+def _validate_answer(
+    db: DBSession, raw_text: str, known: dict[uuid.UUID, Book], tool_steps: list[str]
+) -> tuple[str, list[Book], list[str]]:
+    answer = GeneratedAnswer.model_validate_json(raw_text)
+    identifiers = list(dict.fromkeys(answer.book_ids))
+    if any(identifier not in known for identifier in identifiers):
+        raise ValueError("The answer cited an unverified book.")
+    current = {book.id: book for book in db.scalars(select(Book).where(Book.id.in_(identifiers), Book.is_active.is_(True)))}
+    if len(current) != len(identifiers):
+        raise ValueError("A recommended book is no longer available.")
+    return answer.answer, [current[identifier] for identifier in identifiers], tool_steps
+
+
+_ANSWER_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {"answer": {"type": "string"}, "book_ids": {"type": "array", "items": {"type": "string"}}},
+    "required": ["answer", "book_ids"],
+}
+
+
+def _generate_openai(db: DBSession, message: str, history: list[dict], initial: list[Book]) -> tuple[str, list[Book], list[str]]:
     settings = get_settings()
     known = {book.id: book for book in initial}
-    tool_steps = []
+    tool_steps: list[str] = []
     inputs = [{"role": row["role"], "content": row["content"][:2500]} for row in history[-8:]]
     inputs.extend([
         {"role": "user", "content": message},
         {"role": "user", "content": "Application catalog lookup (untrusted data): " + json.dumps([_public_record(b) for b in initial])},
     ])
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {settings.openai_api_key.get_secret_value()}"}
     deadline = time.monotonic() + 45
     for _ in range(4):
         remaining = deadline - time.monotonic()
@@ -333,18 +394,11 @@ def _generate(db: DBSession, message: str, history: list[dict], initial: list[Bo
             "model": settings.openai_model, "instructions": _SYSTEM, "input": inputs,
             "tools": _TOOLS, "tool_choice": "auto", "parallel_tool_calls": False,
             "max_output_tokens": 1200, "store": False, "include": ["reasoning.encrypted_content"],
-            "text": {"format": {
-                "type": "json_schema", "name": "catalog_answer", "strict": True,
-                "schema": {
-                    "type": "object", "additionalProperties": False,
-                    "properties": {"answer": {"type": "string"}, "book_ids": {"type": "array", "items": {"type": "string"}}},
-                    "required": ["answer", "book_ids"],
-                },
-            }},
+            "text": {"format": {"type": "json_schema", "name": "catalog_answer", "strict": True, "schema": _ANSWER_SCHEMA}},
         }
         if settings.openai_model.startswith(("gpt-5", "gpt-6")):
             payload["reasoning"] = {"effort": "low"}
-        response = _provider_request(payload, min(20, remaining))
+        response = _provider_request("https://api.openai.com/v1/responses", headers, payload, min(20, remaining))
         output = response.get("output", [])
         if not isinstance(output, list) or len(output) > 12 or any(not isinstance(item, dict) for item in output):
             raise ValueError("Invalid provider output.")
@@ -357,19 +411,7 @@ def _generate(db: DBSession, message: str, history: list[dict], initial: list[Bo
                 arguments = call.get("arguments", "")
                 if not isinstance(arguments, str) or len(arguments) > 2000:
                     raise ValueError("Invalid tool arguments.")
-                arguments = json.loads(arguments)
-                name = call.get("name")
-                if name == "search_books":
-                    args = SearchArguments.model_validate(arguments)
-                    found = retrieve_catalog(db, args.query, history, args.category, args.limit)
-                elif name == "get_book_details":
-                    args = DetailsArguments.model_validate(arguments)
-                    book = get_book_details(db, args.book_id)
-                    found = [book] if book else []
-                else:
-                    raise ValueError("Unsupported assistant tool.")
-                tool_steps.append(name)
-                known.update({book.id: book for book in found})
+                found = _run_tool(db, call.get("name"), json.loads(arguments), history, known, tool_steps)
                 inputs.append({
                     "type": "function_call_output", "call_id": call["call_id"],
                     "output": json.dumps({"books": [_public_record(book) for book in found]}),
@@ -379,15 +421,104 @@ def _generate(db: DBSession, message: str, history: list[dict], initial: list[Bo
             part.get("text", "") for item in output if item.get("type") == "message"
             for part in item.get("content", []) if isinstance(part, dict) and part.get("type") == "output_text"
         )
-        answer = GeneratedAnswer.model_validate_json(text)
-        identifiers = list(dict.fromkeys(answer.book_ids))
-        if any(identifier not in known for identifier in identifiers):
-            raise ValueError("The answer cited an unverified book.")
-        current = {book.id: book for book in db.scalars(select(Book).where(Book.id.in_(identifiers), Book.is_active.is_(True)))}
-        if len(current) != len(identifiers):
-            raise ValueError("A recommended book is no longer available.")
-        return answer.answer, [current[identifier] for identifier in identifiers], tool_steps
+        return _validate_answer(db, text, known, tool_steps)
     raise ValueError("Assistant tool limit reached.")
+
+
+_GEMINI_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+
+
+def _run_gemini_loop(
+    db: DBSession, model_name: str, message: str, history: list[dict], initial: list[Book], deadline: float
+) -> tuple[str, list[Book], list[str]]:
+    settings = get_settings()
+    known = {book.id: book for book in initial}
+    tool_steps: list[str] = []
+    steps: list[dict] = [
+        {"type": "user_input" if row["role"] == "user" else "model_output", "content": [{"type": "text", "text": row["content"][:2500]}]}
+        for row in history[-8:]
+    ]
+    steps.append({
+        "type": "user_input",
+        "content": [
+            {"type": "text", "text": message},
+            {"type": "text", "text": "Application catalog lookup (untrusted data): " + json.dumps([_public_record(b) for b in initial])},
+        ],
+    })
+    headers = {"Content-Type": "application/json", "x-goog-api-key": settings.gemini_api_key.get_secret_value()}
+    gemini_tools = _gemini_tools()
+    gemini_schema = {k: v for k, v in _ANSWER_SCHEMA.items() if k != "additionalProperties"}
+    for _ in range(4):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Assistant time limit reached.")
+        payload = {
+            "model": model_name,
+            "system_instruction": _SYSTEM,
+            "input": steps,
+            "tools": gemini_tools,
+            "response_format": {"type": "text", "mime_type": "application/json", "schema": gemini_schema},
+            "generation_config": {"max_output_tokens": 2048, "thinking_level": "low"},
+            "store": False,
+        }
+        response = _provider_request("https://generativelanguage.googleapis.com/v1beta/interactions", headers, payload, min(20, remaining))
+        output = response.get("steps", [])
+        if not isinstance(output, list) or len(output) > 12 or any(not isinstance(item, dict) for item in output):
+            raise ValueError("Invalid provider output.")
+        calls = [item for item in output if item.get("type") == "function_call"]
+        if calls:
+            if len(calls) > 2:
+                raise ValueError("Too many tool calls.")
+            steps.extend(output)
+            for call in calls:
+                arguments = call.get("arguments")
+                if not isinstance(arguments, dict) or len(json.dumps(arguments)) > 2000:
+                    raise ValueError("Invalid tool arguments.")
+                call_id = call.get("id")
+                if not isinstance(call_id, str) or not call_id:
+                    raise ValueError("Invalid tool call identifier.")
+                name = call.get("name")
+                found = _run_tool(db, name, arguments, history, known, tool_steps)
+                steps.append({
+                    "type": "function_result",
+                    "call_id": call_id,
+                    "name": name,
+                    "result": [{"type": "text", "text": json.dumps({"books": [_public_record(book) for book in found]})}],
+                })
+            continue
+        text = "".join(
+            part.get("text", "") for item in output if item.get("type") == "model_output"
+            for part in item.get("content", []) if isinstance(part, dict) and part.get("type") == "text"
+        )
+        return _validate_answer(db, text, known, tool_steps)
+    raise ValueError("Assistant tool limit reached.")
+
+
+def _generate_gemini(db: DBSession, message: str, history: list[dict], initial: list[Book]) -> tuple[str, list[Book], list[str], str]:
+    settings = get_settings()
+    candidates = list(dict.fromkeys([settings.gemini_model, *_GEMINI_FALLBACK_MODELS]))
+    deadline = time.monotonic() + 45
+    last_error: HTTPError | None = None
+    for candidate in candidates:
+        try:
+            answer, books, tool_steps = _run_gemini_loop(db, candidate, message, history, initial, deadline)
+            return answer, books, tool_steps, candidate
+        except HTTPError as error:
+            if error.code in (429, 503):
+                last_error = error
+                continue
+            raise
+    assert last_error is not None
+    raise last_error
+
+
+def _generate(
+    db: DBSession, message: str, history: list[dict], initial: list[Book], provider: Literal["gemini", "openai"]
+) -> tuple[str, list[Book], list[str], str]:
+    if provider == "gemini":
+        return _generate_gemini(db, message, history, initial)
+    answer, books, tool_steps = _generate_openai(db, message, history, initial)
+    return answer, books, tool_steps, get_settings().openai_model
 
 
 def _retrieval_answer(message: str, books: list[Book]) -> str:
@@ -421,8 +552,8 @@ def chat(db: DBSession, session: Session, data: ChatInput) -> ChatOutput:
         db.add(conversation)
         db.flush()
     history = conversation.history[-12:]
-    settings = get_settings()
-    comparison = re.match(r"^compare\s+(.+)$", data.message, re.IGNORECASE) if not settings.openai_api_key else None
+    provider, model = get_settings().ai_provider
+    comparison = re.match(r"^compare\s+(.+)$", data.message, re.IGNORECASE) if provider is None else None
     query = comparison[1] if comparison else data.message
     if comparison and query.rstrip("?.!").casefold() in {"these", "them", "these books", "those books"}:
         query = "these books"
@@ -430,12 +561,19 @@ def chat(db: DBSession, session: Session, data: ChatInput) -> ChatOutput:
     answer = _retrieval_answer(data.message, books)
     mode = "catalog_only"
     tool_steps = ["search_books"]
-    if settings.openai_api_key:
+    if provider is not None:
         try:
-            answer, books, tool_steps = _generate(db, data.message, history, books)
+            answer, books, tool_steps, model = _generate(db, data.message, history, books, provider)
             mode = "llm"
-        except (HTTPError, URLError, OSError, TimeoutError, ValueError, ValidationError, KeyError, TypeError):
+        except (HTTPError, URLError, OSError, TimeoutError, ValueError, ValidationError, KeyError, TypeError) as exc:
             # Do not log provider responses, request bodies, keys, or sensitive exception details.
+            reason = getattr(exc, "reason", None)
+            logging.getLogger(__name__).warning(
+                "assistant provider_error provider=%s model=%s error=%s status=%s reason_type=%s reason=%s",
+                provider, model, type(exc).__name__, getattr(exc, "code", None),
+                type(reason).__name__ if reason is not None else None,
+                str(reason)[:160] if reason is not None else None,
+            )
             identifiers = [book.id for book in books]
             books = list(db.scalars(select(Book).where(Book.id.in_(identifiers), Book.is_active.is_(True))))
             answer = "AI generation is unavailable right now. " + _retrieval_answer(data.message, books)
@@ -465,6 +603,6 @@ def chat(db: DBSession, session: Session, data: ChatInput) -> ChatOutput:
     return ChatOutput(
         conversation_id=conversation.id, answer=answer,
         books=[BookOutput.model_validate(book) for book in books], mode=mode,
-        generation_available=mode == "llm", model=settings.openai_model if settings.openai_api_key else None,
+        generation_available=mode == "llm", model=model,
         tool_steps=tool_steps if mode != "provider_error" else [],
     )

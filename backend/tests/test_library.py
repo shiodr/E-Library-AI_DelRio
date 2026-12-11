@@ -93,22 +93,27 @@ def test_registered_limit_is_ten_and_survives_new_login(client, account, book_id
 def test_favorites_are_authorized_idempotent_and_scoped(client, account, book_ids):
     client.post("/api/v1/auth/guest", json={})
     assert client.get("/api/v1/favorites").status_code == 403
+    assert client.get(f"/api/v1/favorites/{book_ids[0]}/status").status_code == 403
     assert client.post("/api/v1/favorites", json={"book_id": book_ids[0]}).status_code == 403
     client.post("/api/v1/auth/register", json=account)
+    assert client.get(f"/api/v1/favorites/{book_ids[0]}/status").json() == {"is_favorite": False}
     first = client.post("/api/v1/favorites", json={"book_id": book_ids[0]})
     repeated = client.post("/api/v1/favorites", json={"book_id": book_ids[0]})
     assert first.status_code == 201 and repeated.status_code == 200
     assert first.json()["id"] == repeated.json()["id"]
     assert client.get("/api/v1/favorites").json()["total"] == 1
+    assert client.get(f"/api/v1/favorites/{book_ids[0]}/status").json() == {"is_favorite": True}
     client.post("/api/v1/auth/logout")
     client.post("/api/v1/auth/register", json={**account, "email": "other@example.com"})
     assert client.get("/api/v1/favorites").json()["items"] == []
+    assert client.get(f"/api/v1/favorites/{book_ids[0]}/status").json() == {"is_favorite": False}
     assert client.delete(f"/api/v1/favorites/{book_ids[0]}").status_code == 204
     client.post("/api/v1/auth/login", json={"email": account["email"], "password": account["password"]})
     assert client.get("/api/v1/favorites").json()["total"] == 1
     assert client.delete(f"/api/v1/favorites/{book_ids[0]}").status_code == 204
     assert client.delete(f"/api/v1/favorites/{book_ids[0]}").status_code == 204
     assert client.get("/api/v1/favorites").json()["total"] == 0
+    assert client.get(f"/api/v1/favorites/{book_ids[0]}/status").json() == {"is_favorite": False}
 
 
 def test_guest_downloads_are_isolated_and_revoked_sessions_cannot_write(client, book_ids):

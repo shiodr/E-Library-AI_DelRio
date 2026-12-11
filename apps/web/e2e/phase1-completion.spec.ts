@@ -80,7 +80,7 @@ async function searchManagedBooks(page: Page, query: string) {
 function provision(email: string, action: '--grant' | '--revoke') {
   // This trusted local CLI is the only role-provisioning mechanism; no password enters command arguments.
   execFileSync(python, ['-m', 'app.services.admin_access', '--email', email, action], {
-    cwd: backend, timeout: 30_000, stdio: 'pipe', env: { ...process.env, OPENAI_API_KEY: '' },
+    cwd: backend, timeout: 30_000, stdio: 'pipe', env: { ...process.env, GEMINI_API_KEY: '', OPENAI_API_KEY: '' },
   })
 }
 
@@ -172,6 +172,11 @@ test('downloads an actual PDF twice using one slot and preserves private history
   await page.goto(`/app/books/${book.id}`)
   await page.getByRole('button', { name: 'Save to favorites', exact: true }).click()
   await expect(page.locator('.success-notice')).toContainText('Saved to your favorites.')
+  await expect(page.getByRole('button', { name: 'Remove from favorites', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Remove from favorites', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Save to favorites', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Save to favorites', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Remove from favorites', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'View favorites', exact: true }).click()
   await expect(page.getByRole('heading', { name: book.title, exact: true })).toBeVisible()
   await page.reload()

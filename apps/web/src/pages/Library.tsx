@@ -47,8 +47,9 @@ export function Library({ favorites = false }: { favorites?: boolean }) {
         : resource.data?.items.length ? <div className="book-grid">{resource.data.items.map(entry => <div key={entry.id}>
           {entry.book.is_active === false ? <div className="library-archived"><h3>{entry.book.title}</h3><p>Archived from the public catalog. Your record is preserved.</p></div> : <BookCard book={entry.book} />}
           <p className="muted">{favorites ? 'Saved' : 'Request recorded'} {new Date(entry.created_at || entry.downloaded_at || '').toLocaleDateString()}</p>
+          {!favorites && entry.book.is_active !== false && <Link className="text-link" to={`/app/books/${entry.book.id}/read`}>Read in app</Link>}
           {favorites && <button className="text-link" disabled={pending === entry.book.id} onClick={() => void remove(entry.book.id)}>Remove favorite</button>}
-        </div>)}</div> : <div className="empty-state"><h2>{favorites ? 'No favorites yet.' : 'No download requests yet.'}</h2><p>{favorites ? 'Save a book from its details page.' : 'Find a book with a Download PDF button.'}</p><Link to="/app/explore" className="button primary">Explore books</Link></div>}
+        </div>)}</div> : <div className="empty-state"><h2>{favorites ? 'No favorites yet.' : 'No download requests yet.'}</h2><p>{favorites ? 'Save a book from its details page.' : 'Open a free book to read its authorized edition or download an available PDF.'}</p><Link to="/app/explore" className="button primary">Explore books</Link></div>}
     {resource.data && (!favorites || !guest) && (offset > 0 || resource.data.total > 12) && <div className="pagination"><button className="button secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 12))}>Previous</button><span>Page {Math.floor(offset / 12) + 1}</span><button className="button secondary" disabled={offset + 12 >= resource.data.total} onClick={() => setOffset(offset + 12)}>Next</button></div>}
   </>
 }
