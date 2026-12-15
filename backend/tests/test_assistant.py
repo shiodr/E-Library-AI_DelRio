@@ -104,6 +104,15 @@ def test_catalog_comparison_connects_search_and_details_for_previous_results(cli
     assert all(book["title"] in result["answer"] for book in result["books"])
 
 
+def test_beginner_rust_comparison_ignores_the_comparison_verb(client):
+    guest(client)
+    result = send(client, "Compare beginner Rust books.").json()
+    assert result["mode"] == "catalog_only"
+    assert len(result["books"]) >= 2
+    assert all(book["category"] == "Rust" for book in result["books"])
+    assert result["tool_steps"] == ["search_books", "get_book_details"]
+
+
 def test_missing_subject_does_not_invent_available_books(client):
     guest(client)
     result = send(client, "Find books about medieval narwhal origami.").json()
@@ -267,9 +276,10 @@ def test_provider_failure_preserves_real_catalog_retrieval(client, monkeypatch):
 
     monkeypatch.setattr(assistant, "urlopen", unavailable)
     guest(client)
-    result = send(client, "Rust").json()
+    result = send(client, "Compare beginner Rust books.").json()
     assert result["mode"] == "provider_error" and result["generation_available"] is False
-    assert result["books"] and "unavailable" in result["answer"]
+    assert len(result["books"]) >= 2 and "unavailable" in result["answer"]
+    assert "could not find an active catalog match" not in result["answer"]
     assert all(item["category"] == "Rust" for item in result["books"])
 
 

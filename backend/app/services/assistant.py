@@ -67,7 +67,7 @@ class GeneratedAnswer(BaseModel):
 
 _STOP = {
     "a", "an", "and", "are", "as", "at", "available", "about", "any", "be", "book", "books", "by",
-    "can", "could", "do", "does", "find", "for", "from", "give", "have", "help", "how", "i", "in",
+    "can", "could", "compare", "comparison", "do", "does", "find", "for", "from", "give", "have", "help", "how", "i", "in",
     "is", "it", "library", "like", "me", "my", "of", "on", "or", "please", "recommend",
     "recommendations", "some", "suitable", "tell", "that", "the", "their", "these", "they", "this",
     "those", "to", "want", "what", "which", "with", "would", "written", "you", "your", "programming",
