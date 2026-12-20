@@ -281,6 +281,11 @@ def test_provider_failure_preserves_real_catalog_retrieval(client, monkeypatch):
     assert len(result["books"]) >= 2 and "unavailable" in result["answer"]
     assert "could not find an active catalog match" not in result["answer"]
     assert all(item["category"] == "Rust" for item in result["books"])
+    assert "comparison based on active catalog records" in result["answer"]
+    assert result["tool_steps"] == ["search_books", "get_book_details"]
+    for book in result["books"]:
+        assert book["title"] in result["answer"]
+        assert book["description"] in result["answer"]
 
 
 def test_provider_cannot_invent_a_book_identifier(client, monkeypatch):

@@ -535,6 +535,16 @@ def _retrieval_answer(message: str, books: list[Book]) -> str:
     )
 
 
+def _comparison_answer(books: list[Book], unavailable: bool = False) -> str:
+    lead = "AI generation is temporarily unavailable. " if unavailable else ""
+    return lead + "Here is a comparison based on active catalog records:\n" + "\n".join(
+        f"{index}. {book.title} by {book.author}\n"
+        f"   Access: {'free online edition' if book.access_type == 'free_to_read' else 'paid publisher listing'}\n"
+        f"   Catalog summary: {book.description}"
+        for index, book in enumerate(books, start=1)
+    )
+
+
 def chat(db: DBSession, session: Session, data: ChatInput) -> ChatOutput:
     _consume_rate(db, session)
     if data.conversation_id:
@@ -575,8 +585,16 @@ def chat(db: DBSession, session: Session, data: ChatInput) -> ChatOutput:
                 str(reason)[:160] if reason is not None else None,
             )
             identifiers = [book.id for book in books]
-            books = list(db.scalars(select(Book).where(Book.id.in_(identifiers), Book.is_active.is_(True))))
-            answer = "AI generation is unavailable right now. " + _retrieval_answer(data.message, books)
+            current = {book.id: book for book in db.scalars(select(Book).where(Book.id.in_(identifiers), Book.is_active.is_(True)))}
+            books = [current[identifier] for identifier in identifiers if identifier in current]
+            comparison = re.match(r"^compare\s+.+", data.message, re.IGNORECASE)
+            if comparison and len(books) >= 2:
+                books = [book for match in books if (book := get_book_details(db, match.id))]
+                tool_steps = ["search_books", "get_book_details"]
+                answer = _comparison_answer(books, unavailable=True)
+            else:
+                tool_steps = ["search_books"]
+                answer = "AI generation is unavailable right now. " + _retrieval_answer(data.message, books)
             mode = "provider_error"
     else:
         if comparison:
@@ -604,5 +622,5 @@ def chat(db: DBSession, session: Session, data: ChatInput) -> ChatOutput:
         conversation_id=conversation.id, answer=answer,
         books=[BookOutput.model_validate(book) for book in books], mode=mode,
         generation_available=mode == "llm", model=model,
-        tool_steps=tool_steps if mode != "provider_error" else [],
+        tool_steps=tool_steps,
     )
